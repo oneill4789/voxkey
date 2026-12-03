@@ -56,7 +56,7 @@ npm run build    # build an installer for the current OS
 
 The UI is plain HTML/JS in `ui/`. The Rust side (`src-tauri/src/`) handles the hotkey (`lib.rs`), audio capture and WAV encoding (`audio.rs`), the OpenRouter calls (`openrouter.rs`), pasting (`paste.rs`) and settings (`settings.rs`).
 
-Releases: push a tag like `v0.1.0` and GitHub Actions builds the macOS (universal) and Windows installers and attaches them to a release.
+Releases: bump `version` in `src-tauri/tauri.conf.json`, then push `main` to the `release` branch (`git push origin main:release`). GitHub Actions builds the macOS (universal) and Windows installers and publishes them as release `v<version>`.
 
 ## License
 

@@ -1,8 +1,11 @@
 name: Build installers
 
+# To publish a release: bump "version" in src-tauri/tauri.conf.json, then
+# push main to the `release` branch (or run this workflow by hand).
+# The tag v<version> and the GitHub release are created automatically.
 on:
   push:
-    tags: ["v*"]
+    branches: [release]
   workflow_dispatch:
 
 permissions:
@@ -40,15 +43,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: VoxKey ${{ github.ref_name }}
+          tagName: v__VERSION__
+          releaseName: VoxKey v__VERSION__
           releaseBody: See the README for install steps.
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
 
       - name: Upload build artifacts
-        if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
           name: voxkey-${{ matrix.platform }}
