@@ -1,0 +1,9 @@
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+.DS_Store
+# Never commit settings (they contain your OpenRouter API key)
+voxkey-settings.json
+local.json
+.env
+*.env

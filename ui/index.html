@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VoxKey</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="logo.png" alt="" width="28" height="28" />
+      <span>VoxKey</span>
+    </div>
+    <nav>
+      <button class="tab active" data-tab="settings">Settings</button>
+      <button class="tab" data-tab="history">History</button>
+    </nav>
+    <span id="save-status" class="muted"></span>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main>
+    <section id="tab-settings" class="panel">
+      <div class="card">
+        <h2>OpenRouter</h2>
+        <label for="api_key">API key</label>
+        <div class="row">
+          <input id="api_key" type="password" placeholder="sk-or-v1-..." autocomplete="off" spellcheck="false" />
+          <button id="show-key" class="ghost" title="Show or hide">Show</button>
+          <button id="test-key">Test</button>
+        </div>
+        <p id="key-info" class="hint">Create a key at <a href="#" data-href="https://openrouter.ai/settings/keys">openrouter.ai/settings/keys</a>.</p>
+
+        <label for="model">Transcription model</label>
+        <div class="row">
+          <input id="model" list="models" spellcheck="false" />
+          <datalist id="models">
+            <option value="openai/gpt-4o-mini-transcribe"></option>
+            <option value="openai/gpt-4o-transcribe"></option>
+            <option value="openai/whisper-1"></option>
+            <option value="openai/whisper-large-v3"></option>
+          </datalist>
+          <button id="refresh-models" class="ghost">Load list</button>
+        </div>
+
+        <div class="grid2">
+          <div>
+            <label for="language">Language</label>
+            <select id="language">
+              <option value="">Auto-detect</option>
+              <option value="en">English</option>
+              <option value="es">Spanish</option>
+              <option value="fr">French</option>
+              <option value="de">German</option>
+              <option value="it">Italian</option>
+              <option value="pt">Portuguese</option>
+              <option value="nl">Dutch</option>
+              <option value="ga">Irish</option>
+              <option value="pl">Polish</option>
+              <option value="ja">Japanese</option>
+              <option value="zh">Chinese</option>
+              <option value="ko">Korean</option>
+              <option value="hi">Hindi</option>
+            </select>
+          </div>
+          <div>
+            <label for="max_seconds">Max recording length (seconds)</label>
+            <input id="max_seconds" type="number" min="5" max="3600" />
+          </div>
+        </div>
+
+        <label for="vocabulary">Vocabulary and style hints</label>
+        <textarea id="vocabulary" rows="3" placeholder="Names, product terms and spelling you want, e.g. OpenRouter, Tauri, Liam O'Neill. Use proper punctuation."></textarea>
+        <p class="hint">Sent to the model as a prompt. Helps with names and jargon.</p>
+      </div>
+
+      <div class="card">
+        <h2>Hotkey</h2>
+        <div class="grid2">
+          <div>
+            <label for="hotkey">Shortcut</label>
+            <input id="hotkey" readonly placeholder="Click, then press keys" />
+            <p class="hint">Click the box and press your combination. Esc cancels a recording.</p>
+          </div>
+          <div>
+            <label for="mode">Mode</label>
+            <select id="mode">
+              <option value="toggle">Press to start, press again to stop</option>
+              <option value="hold">Hold to talk, release to stop</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <button id="try-it" class="primary">Start dictation</button>
+          <textarea id="scratch" rows="2" placeholder="Try it: click here, then use your hotkey."></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Output</h2>
+        <label class="check"><input type="checkbox" id="auto_paste" /> Paste at the cursor (it is always copied to the clipboard)</label>
+        <label class="check"><input type="checkbox" id="restore_clipboard" /> Put my previous clipboard back after pasting</label>
+        <label class="check"><input type="checkbox" id="trailing_space" /> Add a space after each transcript</label>
+        <label class="check"><input type="checkbox" id="sounds" /> Play start and stop sounds</label>
+        <label class="check"><input type="checkbox" id="show_overlay" /> Show the floating recording indicator</label>
+        <label class="check"><input type="checkbox" id="launch_at_login" /> Open VoxKey when I log in</label>
+        <div class="grid2">
+          <div>
+            <label for="history_limit">Transcripts kept in history</label>
+            <input id="history_limit" type="number" min="1" max="5000" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>This computer</h2>
+        <label for="input_device">Microphone</label>
+        <select id="input_device"></select>
+        <p class="hint">The microphone choice stays on this computer only.</p>
+        <div id="mac-perms" class="hidden">
+          <p class="hint">macOS needs two permissions: Microphone (asked on first recording) and Accessibility (to paste).
+            <a href="#" data-href="x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility">Open Accessibility settings</a> ·
+            <a href="#" data-href="x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone">Open Microphone settings</a></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Sync across computers</h2>
+        <p class="hint">Keep your settings in a folder that syncs, such as iCloud Drive, OneDrive, Dropbox or Google Drive. Point every computer at the same folder and they share the API key, model, hotkey and vocabulary.</p>
+        <p>Settings file: <code id="settings-path"></code></p>
+        <div class="row">
+          <button id="pick-folder">Choose synced folder...</button>
+          <button id="local-only" class="ghost">Keep on this computer only</button>
+        </div>
+        <p class="hint warn">The settings file holds your API key in plain text, so only use a folder you trust.</p>
+      </div>
+
+      <p class="muted small" id="version"></p>
+    </section>
+
+    <section id="tab-history" class="panel hidden">
+      <div class="row spread">
+        <input id="history-search" placeholder="Search transcripts" />
+        <button id="clear-history" class="ghost danger">Clear all</button>
+      </div>
+      <ul id="history-list"></ul>
+      <p id="history-empty" class="muted hidden">Nothing yet. Press your hotkey and start talking.</p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
