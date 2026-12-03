@@ -78,6 +78,7 @@ function render(st) {
   sel.value = st.input_device || "";
   banner(st.hotkey_error);
   setRecording(st.recording);
+  if (models.length) renderModels();
 }
 
 function scheduleSave() {
@@ -99,6 +100,94 @@ async function save() {
 
 async function reload() {
   render(await invoke("get_state"));
+}
+
+// ---------- model picker ----------
+let models = [];
+
+// Rough cost per minute of audio, from OpenRouter's pricing fields.
+// Token-priced models (with an output price) are estimated at ~1500 audio
+// tokens in and ~200 text tokens out per minute, which matches OpenAI's
+// published per-minute estimates. Other models charge per second of audio
+// (or per hour when the number is large).
+function perMinute(m) {
+  const p = m.prompt, c = m.completion;
+  if (p == null) return null;
+  if (p === 0 && !c) return 0;
+  if (c > 0) return p * 1500 + c * 200;
+  if (p >= 0.01) return p / 60;
+  return p * 60;
+}
+
+function money(x) {
+  if (x === 0) return "$0";
+  if (x >= 0.1) return `$${x.toFixed(2)}`;
+  if (x >= 0.01) return `$${x.toFixed(3)}`;
+  return `$${x.toPrecision(2)}`;
+}
+
+function priceLabel(m) {
+  const pm = perMinute(m);
+  if (pm == null) return "price unknown";
+  if (pm === 0) return "free";
+  return `≈ ${money(pm * 60)}/hr`;
+}
+
+function actualCost(modelId) {
+  const items = history.filter((h) => h.model === modelId && h.cost != null && h.seconds > 0);
+  if (!items.length) return null;
+  const cost = items.reduce((a, h) => a + h.cost, 0);
+  const secs = items.reduce((a, h) => a + h.seconds, 0);
+  return { perMin: (cost / secs) * 60, n: items.length };
+}
+
+function renderModels() {
+  const sel = $("model-select");
+  const current = $("model").value;
+  sel.innerHTML = "";
+  const sorted = [...models].sort((a, b) => (perMinute(a) ?? 1e9) - (perMinute(b) ?? 1e9) || a.name.localeCompare(b.name));
+  if (current && !sorted.some((m) => m.id === current)) {
+    sel.append(new Option(`${current} (custom)`, current));
+  }
+  for (const m of sorted) sel.append(new Option(`${m.name}  ·  ${priceLabel(m)}`, m.id));
+  sel.value = current;
+  renderModelInfo();
+}
+
+function renderModelInfo() {
+  const id = $("model").value;
+  const m = models.find((x) => x.id === id);
+  const info = $("model-info");
+  const parts = [];
+  if (m) {
+    const pm = perMinute(m);
+    if (pm === 0) parts.push("<b>Free.</b>");
+    else if (pm != null) parts.push(`<b>About ${money(pm)} per minute</b> of audio (${money(pm * 60)} per hour).`);
+    if (m.completion > 0) parts.push(`Priced per token: ${money(m.prompt * 1e6)}/M audio in, ${money(m.completion * 1e6)}/M text out.`);
+  }
+  const actual = actualCost(id);
+  if (actual) parts.push(`Your actual average: ${money(actual.perMin)}/min over ${actual.n} transcript${actual.n > 1 ? "s" : ""}.`);
+  if (!m && models.length) parts.push("Not in OpenRouter's current list; check the ID.");
+  info.innerHTML = parts.join(" ");
+  info.title = m ? m.description : "";
+}
+
+async function loadModels() {
+  try {
+    const cached = localStorage.getItem("models");
+    if (cached && !models.length) { models = JSON.parse(cached); renderModels(); }
+  } catch {}
+  const btn = $("refresh-models");
+  btn.disabled = true;
+  try {
+    models = await invoke("list_models", { key: $("api_key").value });
+    try { localStorage.setItem("models", JSON.stringify(models)); } catch {}
+    renderModels();
+  } catch (e) {
+    if (!models.length) $("model-info").textContent = String(e);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // ---------- hotkey recorder ----------
@@ -222,20 +311,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   };
 
-  $("refresh-models").onclick = async () => {
-    const btn = $("refresh-models");
-    btn.textContent = "Loading...";
-    try {
-      const ids = await invoke("list_models", { key: $("api_key").value });
-      const dl = $("models");
-      dl.innerHTML = "";
-      for (const id of ids) dl.append(new Option(id, id));
-      btn.textContent = `${ids.length} models`;
-    } catch (e) {
-      btn.textContent = "Load list";
-      status(String(e), true);
-    }
+  $("refresh-models").onclick = loadModels;
+  $("model-select").onchange = () => {
+    $("model").value = $("model-select").value;
+    renderModelInfo();
+    scheduleSave();
   };
+  $("model").addEventListener("change", renderModels);
+  history = await invoke("get_history");
+  loadModels();
 
   $("input_device").onchange = async () => {
     await invoke("set_input_device", { name: $("input_device").value || null });
@@ -267,7 +351,11 @@ window.addEventListener("DOMContentLoaded", async () => {
     // Synced from another computer; don't clobber a field being edited.
     if (!document.activeElement || document.activeElement === document.body) await reload();
   });
-  listen("history-updated", () => { if (!$("tab-history").classList.contains("hidden")) loadHistory(); });
+  listen("history-updated", async () => {
+    history = await invoke("get_history");
+    renderHistory();
+    renderModelInfo();
+  });
   listen("recording", (e) => setRecording(e.payload));
   listen("app-error", (e) => banner(String(e.payload)));
 });

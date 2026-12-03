@@ -107,12 +107,28 @@ pub async fn key_info(key: &str) -> Result<KeyInfo, String> {
     })
 }
 
-/// Speech-to-text models currently offered by OpenRouter.
-pub async fn stt_models(key: &str) -> Result<Vec<String>, String> {
-    let mut ids: Vec<String> = Vec::new();
+#[derive(Serialize, Clone)]
+pub struct ModelInfo {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// Raw OpenRouter pricing strings converted to numbers (USD). For
+    /// token-priced models these are per token; for the rest `prompt` is the
+    /// price per unit of audio (usually per second).
+    pub prompt: Option<f64>,
+    pub completion: Option<f64>,
+}
+
+fn num(v: &Value) -> Option<f64> {
+    v.as_str().and_then(|s| s.parse().ok()).or_else(|| v.as_f64())
+}
+
+/// Speech-to-text models currently offered by OpenRouter, with pricing.
+pub async fn stt_models(key: &str) -> Result<Vec<ModelInfo>, String> {
+    let mut out: Vec<ModelInfo> = Vec::new();
     for url in [
-        format!("{BASE}/audio/transcriptions/models"),
         format!("{BASE}/models?output_modalities=transcription"),
+        format!("{BASE}/audio/transcriptions/models"),
     ] {
         let mut req = client(20)?.get(url);
         if !key.trim().is_empty() {
@@ -123,21 +139,26 @@ pub async fn stt_models(key: &str) -> Result<Vec<String>, String> {
             continue;
         }
         let Ok(v) = resp.json::<Value>().await else { continue };
-        let list = v["data"].as_array().or_else(|| v.as_array()).cloned().unwrap_or_default();
+        let list = v["data"].as_array().cloned().unwrap_or_default();
         for m in list {
-            if let Some(id) = m["id"].as_str().or_else(|| m["slug"].as_str()).or_else(|| m.as_str()) {
-                if !ids.iter().any(|x| x == id) {
-                    ids.push(id.to_string());
-                }
+            let Some(id) = m["id"].as_str() else { continue };
+            if out.iter().any(|x| x.id == id) {
+                continue;
             }
+            out.push(ModelInfo {
+                id: id.to_string(),
+                name: m["name"].as_str().unwrap_or(id).to_string(),
+                description: m["description"].as_str().unwrap_or_default().to_string(),
+                prompt: num(&m["pricing"]["prompt"]),
+                completion: num(&m["pricing"]["completion"]),
+            });
         }
-        if !ids.is_empty() {
+        if !out.is_empty() {
             break;
         }
     }
-    if ids.is_empty() {
+    if out.is_empty() {
         return Err("Could not load the model list from OpenRouter.".into());
     }
-    ids.sort();
-    Ok(ids)
+    Ok(out)
 }

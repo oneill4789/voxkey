@@ -33,17 +33,16 @@
         </div>
         <p id="key-info" class="hint">Create a key at <a href="#" data-href="https://openrouter.ai/settings/keys">openrouter.ai/settings/keys</a>.</p>
 
-        <label for="model">Transcription model</label>
+        <label for="model-select">Transcription model</label>
         <div class="row">
-          <input id="model" list="models" spellcheck="false" />
-          <datalist id="models">
-            <option value="openai/gpt-4o-mini-transcribe"></option>
-            <option value="openai/gpt-4o-transcribe"></option>
-            <option value="openai/whisper-1"></option>
-            <option value="openai/whisper-large-v3"></option>
-          </datalist>
-          <button id="refresh-models" class="ghost">Load list</button>
+          <select id="model-select"><option>Loading models...</option></select>
+          <button id="refresh-models" class="ghost" title="Reload the list and prices from OpenRouter">Refresh</button>
         </div>
+        <p id="model-info" class="hint"></p>
+        <details class="custom-model">
+          <summary class="hint">Use a model ID that isn't listed</summary>
+          <input id="model" spellcheck="false" placeholder="provider/model-name" />
+        </details>
 
         <div class="grid2">
           <div>

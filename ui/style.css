@@ -52,3 +52,7 @@ code { font-size: 12px; word-break: break-all; }
 #history-list p { margin: 0 0 6px; white-space: pre-wrap; user-select: text; }
 .meta { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .meta span { margin-right: auto; }
+details.custom-model { margin-top: 6px; }
+details.custom-model summary { cursor: pointer; }
+details.custom-model input { margin-top: 6px; }
+#model-info b { color: var(--text); font-weight: 600; }

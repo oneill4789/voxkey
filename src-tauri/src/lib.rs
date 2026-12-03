@@ -497,7 +497,7 @@ async fn test_key(key: String) -> Result<openrouter::KeyInfo, String> {
 }
 
 #[tauri::command]
-async fn list_models(key: String) -> Result<Vec<String>, String> {
+async fn list_models(key: String) -> Result<Vec<openrouter::ModelInfo>, String> {
     openrouter::stt_models(&key).await
 }
 
