@@ -68,7 +68,11 @@ jobs:
             CLEAN=$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | tr -d '[:space:]')
             echo "::add-mask::$CLEAN"
             echo "TAURI_SIGNING_PRIVATE_KEY=$CLEAN" >> "$GITHUB_ENV"
-            echo "Updater key: ${#CLEAN} characters (expected 348)."
+            echo "Updater key: ${#CLEAN} characters."
+            if ! printf '%s' "$CLEAN" | base64 --decode >/dev/null 2>&1; then
+              echo "::error::TAURI_SIGNING_PRIVATE_KEY is not valid base64; it was probably cut off when pasted. Paste the whole key again."
+              exit 1
+            fi
           fi
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "No updater key; building without update artifacts."
