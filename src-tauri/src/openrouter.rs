@@ -30,6 +30,9 @@ fn error_message(status: reqwest::StatusCode, body: &str) -> String {
         401 => format!("OpenRouter rejected the API key. {detail}"),
         402 => format!("Out of OpenRouter credits. {detail}"),
         429 => format!("Rate limited by OpenRouter. {detail}"),
+        404 if detail.contains("ZDR") || detail.contains("data policy") => format!(
+            "Your OpenRouter privacy settings block every provider for this model (Zero Data Retention). Either allow non-ZDR providers at openrouter.ai/settings/privacy or pick a different model in VoxKey. Details: {detail}"
+        ),
         _ => format!("OpenRouter error {}: {detail}", status.as_u16()),
     }
 }
