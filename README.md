@@ -1,2 +1,63 @@
-# voxkey
-Spokenly replacement
+# VoxKey
+
+Hotkey dictation for macOS and Windows. Press a shortcut, talk, press it again: VoxKey transcribes your voice with a speech-to-text model on [OpenRouter](https://openrouter.ai), copies the text to the clipboard and pastes it where your cursor is.
+
+You bring your own OpenRouter API key and pay OpenRouter's per-use price directly. `openai/gpt-4o-mini-transcribe` (the default) costs a fraction of a cent per minute of audio.
+
+## Features
+
+- Global hotkey, in **toggle** mode (press to start, press to stop) or **hold-to-talk** mode. Esc cancels a recording.
+- Any OpenRouter speech-to-text model (`openai/gpt-4o-mini-transcribe`, `openai/gpt-4o-transcribe`, Whisper, and others). Click **Load list** to see what's currently available.
+- Optional language and a vocabulary prompt for names and jargon.
+- Copies to the clipboard and pastes at the cursor. Optionally restores your previous clipboard afterwards.
+- Floating recording indicator with a level meter, start/stop sounds, tray/menu-bar icon.
+- History of recent transcripts with search, copy and per-item cost.
+- **Settings sync**: point VoxKey at a folder in iCloud Drive, OneDrive, Dropbox or Google Drive and every computer shares the same key, model, hotkey and vocabulary. Changes made on one computer apply on the others within seconds.
+- Launch at login.
+
+## Install
+
+Download the latest installer from the [Releases](../../releases) page.
+
+**Windows:** run `VoxKey_x.y.z_x64-setup.exe`. Windows SmartScreen may warn because the installer isn't code-signed; click **More info → Run anyway**.
+
+**macOS:** open the `.dmg` and drag VoxKey to Applications. The app isn't notarized by Apple, so the first time:
+
+1. Open VoxKey. macOS will say it can't verify the developer.
+2. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
+   Or run this once in Terminal instead: `xattr -dr com.apple.quarantine /Applications/VoxKey.app`
+
+3. When you first dictate, allow **Microphone** access, and turn on VoxKey under **Privacy & Security → Accessibility** so it can paste. After an update you may need to toggle Accessibility off and on again.
+
+VoxKey lives in the menu bar (macOS) or system tray (Windows). Click its icon for Settings and History.
+
+## Set up
+
+1. Create an API key at [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) and paste it into Settings. Click **Test** to check it.
+2. Pick your hotkey (default: `Cmd+Shift+Space` on Mac, `Ctrl+Shift+Space` on Windows).
+3. On each extra computer, click **Choose synced folder...** and pick the same synced folder. VoxKey creates a `VoxKey/voxkey-settings.json` file there.
+
+## Where your data goes
+
+- Your API key and settings are stored in `voxkey-settings.json`, either in your user config folder (`~/Library/Application Support/VoxKey` on macOS, `%APPDATA%\VoxKey` on Windows) or in the synced folder you chose. The file is plain text, so only sync it through storage you trust. **Nothing is ever stored in this repository.**
+- Audio is recorded only while dictation is on, kept in memory, and sent to OpenRouter (`/api/v1/audio/transcriptions`) for transcription. It is never written to disk.
+- Transcript history is kept locally on each computer.
+
+## Develop
+
+Requirements: Rust (stable), Node 18+, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
+
+```sh
+npm install
+npm run dev      # run with hot reload
+npm run build    # build an installer for the current OS
+```
+
+The UI is plain HTML/JS in `ui/`. The Rust side (`src-tauri/src/`) handles the hotkey (`lib.rs`), audio capture and WAV encoding (`audio.rs`), the OpenRouter calls (`openrouter.rs`), pasting (`paste.rs`) and settings (`settings.rs`).
+
+Releases: push a tag like `v0.1.0` and GitHub Actions builds the macOS (universal) and Windows installers and attaches them to a release.
+
+## License
+
+MIT
