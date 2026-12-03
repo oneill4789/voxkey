@@ -43,6 +43,8 @@ pub struct Settings {
     pub show_overlay: bool,
     /// Start VoxKey when you log in.
     pub launch_at_login: bool,
+    /// macOS: keep a Dock icon even when the Settings window is closed.
+    pub show_in_dock: bool,
     /// Recording is stopped automatically after this many seconds.
     pub max_seconds: u32,
     /// Number of transcripts kept in history (per computer).
@@ -64,6 +66,7 @@ impl Default for Settings {
             sounds: true,
             show_overlay: true,
             launch_at_login: false,
+            show_in_dock: false,
             max_seconds: 600,
             history_limit: 100,
         }

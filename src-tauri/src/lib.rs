@@ -352,6 +352,7 @@ fn persist_settings(app: &AppHandle, s: &Settings) -> Result<(), String> {
 fn settings_changed(app: &AppHandle) {
     apply_hotkey(app);
     apply_autostart(app);
+    update_dock(app);
     let _ = app.emit("settings-changed", ());
 }
 
@@ -662,9 +663,31 @@ async fn tokio_sleep(d: Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
 }
 
+/// macOS: show a Dock icon while the Settings window is open (or always, if
+/// the user asked for it) so VoxKey is easy to find even when the menu bar
+/// icon is hidden behind the notch.
+fn update_dock(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let window_open = app
+            .get_webview_window("main")
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        let policy = if state(app).settings().show_in_dock || window_open {
+            tauri::ActivationPolicy::Regular
+        } else {
+            tauri::ActivationPolicy::Accessory
+        };
+        let _ = app.set_activation_policy(policy);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
 fn show_main(app: &AppHandle, tab: Option<&str>) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
+        update_dock(app);
         let _ = w.unminimize();
         let _ = w.set_focus();
         if let Some(tab) = tab {
@@ -798,7 +821,11 @@ pub fn run() {
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            app.set_activation_policy(if initial.show_in_dock {
+                tauri::ActivationPolicy::Regular
+            } else {
+                tauri::ActivationPolicy::Accessory
+            });
 
             let handle = app.handle().clone();
             if first_run {
@@ -823,17 +850,22 @@ pub fn run() {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
+                    update_dock(window.app_handle());
                 }
             }
         })
         .build(tauri::generate_context!())
         .expect("error while building VoxKey")
-        .run(|_app, event| {
+        .run(|app, event| match event {
             // Keep running in the tray when the settings window closes.
-            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
-                if code.is_none() {
-                    api.prevent_exit();
-                }
+            tauri::RunEvent::ExitRequested { api, code, .. } if code.is_none() => {
+                api.prevent_exit();
+            }
+            // Clicking the Dock icon (or opening the app again) shows Settings.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => show_main(app, Some("settings")),
+            _ => {
+                let _ = app;
             }
         });
 }

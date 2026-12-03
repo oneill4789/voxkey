@@ -34,10 +34,18 @@ MNT="$TMP/mount"
 mkdir -p "$MNT"
 hdiutil attach "$TMP/VoxKey.dmg" -nobrowse -readonly -quiet -mountpoint "$MNT"
 
-if pgrep -x VoxKey >/dev/null; then
+# The app's process is named "voxkey". A running old copy would otherwise
+# receive the new launch and keep running the old version.
+if pgrep -x voxkey >/dev/null || pgrep -x VoxKey >/dev/null; then
   echo "Quitting the running copy..."
-  osascript -e 'quit app "VoxKey"' >/dev/null 2>&1 || pkill -x VoxKey || true
-  sleep 1
+  osascript -e 'quit app "VoxKey"' >/dev/null 2>&1 || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pgrep -x voxkey >/dev/null || pgrep -x VoxKey >/dev/null || break
+    sleep 0.5
+  done
+  pkill -x voxkey 2>/dev/null || true
+  pkill -x VoxKey 2>/dev/null || true
+  sleep 0.5
 fi
 
 echo "Installing to $DEST/VoxKey.app..."

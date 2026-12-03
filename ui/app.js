@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const FIELDS = {
   text: ["api_key", "model", "language", "vocabulary", "mode"],
   number: ["max_seconds", "history_limit"],
-  check: ["auto_paste", "restore_clipboard", "trailing_space", "sounds", "show_overlay", "launch_at_login"],
+  check: ["auto_paste", "restore_clipboard", "trailing_space", "sounds", "show_overlay", "launch_at_login", "show_in_dock"],
 };
 
 let state = null;
@@ -68,6 +68,7 @@ function render(st) {
   $("local-only").classList.toggle("hidden", !st.sync_dir);
   $("version").textContent = `VoxKey ${st.version}`;
   $("mac-perms").classList.toggle("hidden", platform !== "macos");
+  document.querySelectorAll(".mac-only").forEach((el) => el.classList.toggle("hidden", platform !== "macos"));
   const sel = $("input_device");
   sel.innerHTML = "";
   sel.append(new Option("System default", ""));
