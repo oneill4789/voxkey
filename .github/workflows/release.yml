@@ -62,6 +62,14 @@ jobs:
           VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           ARGS="${{ matrix.args }}"
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            # The key is base64; drop any line breaks or spaces added when
+            # the secret was pasted.
+            CLEAN=$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | tr -d '[:space:]')
+            echo "::add-mask::$CLEAN"
+            echo "TAURI_SIGNING_PRIVATE_KEY=$CLEAN" >> "$GITHUB_ENV"
+            echo "Updater key: ${#CLEAN} characters (expected 348)."
+          fi
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "No updater key; building without update artifacts."
             ARGS="$ARGS --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}'"
