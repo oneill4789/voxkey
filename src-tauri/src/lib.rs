@@ -40,6 +40,8 @@ struct AppState {
     hotkey_error: Mutex<Option<String>>,
     cmd_tx: Mutex<mpsc::Sender<Cmd>>,
     last_toggle: Mutex<Option<Instant>>,
+    update: Mutex<Option<UpdateInfo>>,
+    update_item: Mutex<Option<MenuItem<tauri::Wry>>>,
 }
 
 impl AppState {
@@ -551,6 +553,115 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
 // App setup
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Updates (GitHub Releases, signed with the updater key)
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone)]
+struct UpdateInfo {
+    version: String,
+    notes: Option<String>,
+}
+
+async fn check_for_update(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| format!("Could not check for updates: {e}"))?;
+    let info = update.map(|u| UpdateInfo { version: u.version.clone(), notes: u.body.clone() });
+    let st = state(app);
+    *st.update.lock() = info.clone();
+    if let Some(item) = st.update_item.lock().as_ref() {
+        let label = match &info {
+            Some(i) => format!("Install update {}...", i.version),
+            None => "Check for updates".to_string(),
+        };
+        let _ = item.set_text(label);
+    }
+    if let Some(i) = &info {
+        let _ = app.emit("update-available", i.clone());
+    }
+    Ok(info)
+}
+
+async fn install_latest(app: &AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| format!("Could not check for updates: {e}"))?
+        .ok_or_else(|| "VoxKey is already up to date.".to_string())?;
+    overlay_status(app, "transcribing", "");
+    if let Some(w) = app.get_webview_window("overlay") {
+        let _ = w.emit("status", json!({ "status": "transcribing", "message": "Updating VoxKey..." }));
+    }
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|e| format!("Update failed: {e}"))?;
+    app.restart();
+}
+
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    check_for_update(&app).await
+}
+
+#[tauri::command]
+fn get_update(app: AppHandle) -> Option<UpdateInfo> {
+    state(&app).update.lock().clone()
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    install_latest(&app).await
+}
+
+fn on_update_menu(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let has_update = state(&app).update.lock().is_some();
+        let result = if has_update {
+            install_latest(&app).await
+        } else {
+            match check_for_update(&app).await {
+                Ok(Some(_)) => {
+                    show_main(&app, Some("settings"));
+                    Ok(())
+                }
+                Ok(None) => {
+                    overlay_status(&app, "done", "VoxKey is up to date");
+                    hide_overlay_later(&app, 2000);
+                    Ok(())
+                }
+                Err(e) => Err(e),
+            }
+        };
+        if let Err(e) = result {
+            show_error(&app, &e);
+        }
+    });
+}
+
+fn schedule_update_checks(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio_sleep(Duration::from_secs(15)).await;
+        loop {
+            let _ = check_for_update(&app).await;
+            tokio_sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+}
+
+async fn tokio_sleep(d: Duration) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
+}
+
 fn show_main(app: &AppHandle, tab: Option<&str>) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -566,10 +677,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let toggle = MenuItem::with_id(app, "toggle", "Start / stop dictation", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings...", true, None::<&str>)?;
     let history = MenuItem::with_id(app, "history", "History...", true, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit VoxKey", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&toggle, &sep, &settings, &history, &sep2, &quit])?;
+    let menu = Menu::with_items(app, &[&toggle, &sep, &settings, &history, &update, &sep2, &quit])?;
+    *state(app).update_item.lock() = Some(update);
 
     TrayIconBuilder::with_id("main")
         .icon_templated(Image::from_bytes(TRAY_ICON)?)
@@ -580,6 +693,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "toggle" => state(app).send(Cmd::Toggle),
             "settings" => show_main(app, Some("settings")),
             "history" => show_main(app, Some("history")),
+            "update" => on_update_menu(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -621,6 +735,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -660,6 +775,8 @@ pub fn run() {
             hotkey_error: Mutex::new(None),
             cmd_tx: Mutex::new(tx),
             last_toggle: Mutex::new(None),
+            update: Mutex::new(None),
+            update_item: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             get_state,
@@ -675,6 +792,9 @@ pub fn run() {
             toggle_recording,
             pause_hotkey,
             open_external,
+            check_update,
+            get_update,
+            install_update,
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
@@ -689,6 +809,7 @@ pub fn run() {
             apply_hotkey(&handle);
             apply_autostart(&handle);
             watch_settings(handle.clone());
+            schedule_update_checks(handle.clone());
             let worker_handle = handle.clone();
             std::thread::spawn(move || worker(worker_handle, rx));
 

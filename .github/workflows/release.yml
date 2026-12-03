@@ -1,11 +1,22 @@
 name: Build installers
 
-# To publish a release: bump "version" in src-tauri/tauri.conf.json, then
-# push main to the `release` branch (or run this workflow by hand).
-# The tag v<version> and the GitHub release are created automatically.
+# Publishing a release: bump "version" in src-tauri/tauri.conf.json (and
+# package.json / Cargo.toml), then push main to the `release` branch:
+#   git push origin main:release
+# The tag v<version>, the GitHub release, the updater manifest (latest.json)
+# and stable download names (VoxKey-macOS.dmg, VoxKey-Windows-setup.exe) are
+# created automatically.
+#
+# Pushing to `test-build` builds everything without publishing (installers
+# are attached to the workflow run as artifacts).
+#
+# Optional repository secrets:
+#   TAURI_SIGNING_PRIVATE_KEY  signs updates so the in-app updater accepts them
+#   MACOS_CERTIFICATE_P12      base64 self-signed code signing cert (password
+#                              "voxkey"); keeps macOS permissions across updates
 on:
   push:
-    branches: [release]
+    branches: [release, test-build]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +33,11 @@ jobs:
           - platform: windows-latest
             args: ""
     runs-on: ${{ matrix.platform }}
+    env:
+      PUBLISH: ${{ github.ref_name == 'release' }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -39,16 +55,67 @@ jobs:
 
       - run: npm ci
 
+      - name: Work out build options
+        id: opts
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ARGS="${{ matrix.args }}"
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "No updater key; building without update artifacts."
+            ARGS="$ARGS --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}'"
+          fi
+          echo "args=$ARGS" >> "$GITHUB_OUTPUT"
+
+      - name: Import self-signed code signing certificate
+        if: runner.os == 'macOS' && env.MACOS_CERTIFICATE_P12 != ''
+        run: |
+          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          KC="$RUNNER_TEMP/build.keychain-db"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P voxkey -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-certificate -c "VoxKey Self-Signed" -p "$KC" > "$RUNNER_TEMP/cert.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/cert.pem" || echo "::warning::could not mark certificate trusted"
+          security find-identity -p codesigning "$KC"
+          echo "APPLE_SIGNING_IDENTITY=VoxKey Self-Signed" >> "$GITHUB_ENV"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v__VERSION__
+          tagName: ${{ env.PUBLISH == 'true' && 'v__VERSION__' || '' }}
           releaseName: VoxKey v__VERSION__
-          releaseBody: See the README for install steps.
+          releaseBody: |
+            **macOS:** run this in Terminal (installs to Applications, no security warning):
+            `curl -fsSL https://raw.githubusercontent.com/oneill4789/voxkey/main/install.sh | bash`
+            or download VoxKey-macOS.dmg below.
+
+            **Windows:** download VoxKey-Windows-setup.exe below. If SmartScreen warns, click More info > Run anyway.
+
+            Already installed? VoxKey updates itself: use "Check for updates" in the tray menu.
           releaseDraft: false
           prerelease: false
-          args: ${{ matrix.args }}
+          args: ${{ steps.opts.outputs.args }}
+
+      - name: Upload stable download names
+        if: env.PUBLISH == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.opts.outputs.version }}
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg VoxKey-macOS.dmg
+            gh release upload "v$VERSION" VoxKey-macOS.dmg --clobber
+          else
+            cp src-tauri/target/release/bundle/nsis/*-setup.exe VoxKey-Windows-setup.exe
+            gh release upload "v$VERSION" VoxKey-Windows-setup.exe --clobber
+          fi
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

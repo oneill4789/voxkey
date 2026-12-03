@@ -265,6 +265,12 @@ async function loadHistory() {
   renderHistory();
 }
 
+function showUpdate(u) {
+  if (!u) return;
+  $("update-text").textContent = `VoxKey ${u.version} is available.`;
+  $("update-banner").classList.remove("hidden");
+}
+
 // ---------- tabs ----------
 function showTab(name) {
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
@@ -358,4 +364,22 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   listen("recording", (e) => setRecording(e.payload));
   listen("app-error", (e) => banner(String(e.payload)));
+  listen("update-available", (e) => showUpdate(e.payload));
+  showUpdate(await invoke("get_update"));
+  $("update-btn").onclick = async () => {
+    $("update-btn").disabled = true;
+    $("update-btn").textContent = "Updating...";
+    try { await invoke("install_update"); }
+    catch (e) { banner(String(e)); $("update-btn").disabled = false; $("update-btn").textContent = "Install and restart"; }
+  };
+  $("check-updates").onclick = async (ev) => {
+    ev.preventDefault();
+    const a = $("check-updates");
+    a.textContent = "Checking...";
+    try {
+      const u = await invoke("check_update");
+      a.textContent = u ? "Update available" : "Up to date";
+      showUpdate(u);
+    } catch (e) { a.textContent = "Check for updates"; status(String(e), true); }
+  };
 });

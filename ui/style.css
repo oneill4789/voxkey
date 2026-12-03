@@ -56,3 +56,4 @@ details.custom-model { margin-top: 6px; }
 details.custom-model summary { cursor: pointer; }
 details.custom-model input { margin-top: 6px; }
 #model-info b { color: var(--text); font-weight: 600; }
+#update-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

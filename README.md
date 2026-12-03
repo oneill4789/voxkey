@@ -1,36 +1,50 @@
-# VoxKey
+<p align="center"><img src="src-tauri/icons/128x128@2x.png" width="96" alt="VoxKey icon"></p>
 
-Hotkey dictation for macOS and Windows. Press a shortcut, talk, press it again: VoxKey transcribes your voice with a speech-to-text model on [OpenRouter](https://openrouter.ai), copies the text to the clipboard and pastes it where your cursor is.
+<h1 align="center">VoxKey</h1>
 
-You bring your own OpenRouter API key and pay OpenRouter's per-use price directly. `openai/gpt-4o-mini-transcribe` (the default) costs a fraction of a cent per minute of audio.
+<p align="center"><b>Free, open source voice typing for macOS and Windows.</b><br>
+Press a hotkey, talk, press it again. Your words are pasted wherever your cursor is.</p>
+
+<p align="center">
+  <a href="https://github.com/oneill4789/voxkey/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/oneill4789/voxkey"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="macOS and Windows" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey">
+</p>
+
+<p align="center"><img src="docs/overlay.png" width="220" alt="Recording indicator"></p>
+
+VoxKey is a lightweight alternative to paid dictation apps like Spokenly, Wispr Flow, SuperWhisper and MacWhisper. There's no subscription: you bring your own [OpenRouter](https://openrouter.ai) API key and pay only for the audio you transcribe. With the default model (`openai/gpt-4o-mini-transcribe`) that's about **$0.003 per minute, roughly 17 cents per hour of talking**.
+
+## Install
+
+**macOS** (one line in Terminal, no security warnings, installs to Applications):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/oneill4789/voxkey/main/install.sh | bash
+```
+
+Prefer Homebrew? `brew tap oneill4789/voxkey https://github.com/oneill4789/voxkey && brew install --cask voxkey`
+
+Or download [VoxKey-macOS.dmg](https://github.com/oneill4789/voxkey/releases/latest/download/VoxKey-macOS.dmg) and drag it to Applications. Because the app isn't notarized by Apple, the first launch shows "Apple could not verify..."; click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
+
+**Windows:** download [VoxKey-Windows-setup.exe](https://github.com/oneill4789/voxkey/releases/latest/download/VoxKey-Windows-setup.exe) and run it. If SmartScreen warns, click **More info → Run anyway**.
+
+VoxKey lives in the menu bar (macOS) or system tray (Windows). It updates itself: when a new version is out you'll see a banner in Settings, or use **Check for updates** in the tray menu.
+
+On macOS, allow **Microphone** access the first time you dictate, and turn on VoxKey under **System Settings → Privacy & Security → Accessibility** so it can paste.
 
 ## Features
 
 - Global hotkey, in **toggle** mode (press to start, press to stop) or **hold-to-talk** mode. Esc cancels a recording.
-- Any OpenRouter speech-to-text model (`openai/gpt-4o-mini-transcribe`, `openai/gpt-4o-transcribe`, Whisper, and others). Click **Load list** to see what's currently available.
+- Any OpenRouter speech-to-text model: GPT-4o Transcribe, Whisper, Deepgram Nova-3, ElevenLabs Scribe, Mistral Voxtral, Gemini and more, with the estimated price per hour shown for each.
 - Optional language and a vocabulary prompt for names and jargon.
 - Copies to the clipboard and pastes at the cursor. Optionally restores your previous clipboard afterwards.
 - Floating recording indicator with a level meter, start/stop sounds, tray/menu-bar icon.
-- History of recent transcripts with search, copy and per-item cost.
+- History of recent transcripts with search, copy and the actual cost of each one.
 - **Settings sync**: point VoxKey at a folder in iCloud Drive, OneDrive, Dropbox or Google Drive and every computer shares the same key, model, hotkey and vocabulary. Changes made on one computer apply on the others within seconds.
-- Launch at login.
+- Automatic updates and launch at login.
 
-## Install
-
-Download the latest installer from the [Releases](../../releases) page.
-
-**Windows:** run `VoxKey_x.y.z_x64-setup.exe`. Windows SmartScreen may warn because the installer isn't code-signed; click **More info → Run anyway**.
-
-**macOS:** open the `.dmg` and drag VoxKey to Applications. The app isn't notarized by Apple, so the first time:
-
-1. Open VoxKey. macOS will say it can't verify the developer.
-2. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-
-   Or run this once in Terminal instead: `xattr -dr com.apple.quarantine /Applications/VoxKey.app`
-
-3. When you first dictate, allow **Microphone** access, and turn on VoxKey under **Privacy & Security → Accessibility** so it can paste. After an update you may need to toggle Accessibility off and on again.
-
-VoxKey lives in the menu bar (macOS) or system tray (Windows). Click its icon for Settings and History.
+<p align="center"><img src="docs/screenshot.png" width="620" alt="VoxKey settings"></p>
 
 ## Set up
 
@@ -53,7 +67,7 @@ Click **Test** next to the key. Check the key at [openrouter.ai/settings/keys](h
 The app isn't notarized by Apple. Click **Done**, then System Settings → Privacy & Security → **Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/VoxKey.app` once.
 
 **macOS: text is copied but not pasted**
-VoxKey needs Accessibility permission to press Cmd+V for you: System Settings → Privacy & Security → Accessibility, turn on VoxKey. After installing an update, toggle it off and on again (or remove it with "−" and re-add it).
+VoxKey needs Accessibility permission to press Cmd+V for you: System Settings → Privacy & Security → Accessibility, turn on VoxKey. If it stops working after an update (likely only when moving from v0.1.x, which used a different signature), remove VoxKey from the list with "−" and add it again.
 
 **Nothing happens when I press the hotkey**
 Another app may own that shortcut; VoxKey shows a red banner in Settings if it couldn't register it. Pick a different one. Shortcuts need a modifier plus a key (or an F key alone); a modifier on its own, like Right Option or Fn, isn't supported.
@@ -79,7 +93,11 @@ npm run build    # build an installer for the current OS
 
 The UI is plain HTML/JS in `ui/`. The Rust side (`src-tauri/src/`) handles the hotkey (`lib.rs`), audio capture and WAV encoding (`audio.rs`), the OpenRouter calls (`openrouter.rs`), pasting (`paste.rs`) and settings (`settings.rs`).
 
-Releases: bump `version` in `src-tauri/tauri.conf.json`, then push `main` to the `release` branch (`git push origin main:release`). GitHub Actions builds the macOS (universal) and Windows installers and publishes them as release `v<version>`.
+Releases: bump `version` in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`, then push `main` to the `release` branch (`git push origin main:release`). GitHub Actions builds the macOS (universal) and Windows installers, publishes release `v<version>` with stable download names, and uploads `latest.json` for the in-app updater. Pushing to `test-build` builds without publishing.
+
+The workflow uses two optional repository secrets (Settings → Secrets and variables → Actions):
+- `TAURI_SIGNING_PRIVATE_KEY`: the [Tauri updater](https://v2.tauri.app/plugin/updater/) private key matching the `pubkey` in `tauri.conf.json`. Without it, builds skip update artifacts. Forks must generate their own (`npx tauri signer generate`) and replace the `pubkey`.
+- `MACOS_CERTIFICATE_P12`: a base64 self-signed code-signing certificate named "VoxKey Self-Signed" (p12 password `voxkey`). Signing every build with the same certificate lets macOS keep the Microphone and Accessibility permissions across updates. Without it, builds are ad-hoc signed.
 
 ## License
 
