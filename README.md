@@ -44,6 +44,7 @@ On macOS, allow **Microphone** access the first time you dictate, and turn on Vo
 ## Features
 
 - Global hotkey, in **toggle** mode (press to start, press to stop) or **hold-to-talk** mode. Esc cancels a recording.
+- Use a single modifier key as the hotkey, such as **Right Command** or **Right Ctrl**, with left and right keys told apart. Tap it to start and stop, or hold it to talk. Using it in a normal shortcut like Cmd+C doesn't trigger dictation.
 - Any OpenRouter speech-to-text model: GPT-4o Transcribe, Whisper, Deepgram Nova-3, ElevenLabs Scribe, Mistral Voxtral, Gemini and more, with the estimated price per hour shown for each.
 - Optional language and a vocabulary prompt for names and jargon.
 - Copies to the clipboard and pastes at the cursor. Optionally restores your previous clipboard afterwards.
@@ -57,7 +58,7 @@ On macOS, allow **Microphone** access the first time you dictate, and turn on Vo
 ## Set up
 
 1. Create an API key at [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) and paste it into Settings. Click **Test** to check it.
-2. Pick your hotkey (default: `Cmd+Shift+Space` on Mac, `Ctrl+Shift+Space` on Windows).
+2. Pick your hotkey (default: `Cmd+Shift+Space` on Mac, `Ctrl+Shift+Space` on Windows). Click the Shortcut box and press a combination, or press and release a single modifier like Right Command to use it on its own.
 3. Choose a model from the dropdown. Models are sorted by estimated price per hour of audio; the line below the dropdown shows the per-minute estimate and, once you've dictated a few times, what you actually paid on average.
 4. On each extra computer, click **Choose synced folder...** and pick the same synced folder. VoxKey creates a `VoxKey/voxkey-settings.json` file there.
 
@@ -81,7 +82,20 @@ The full message is: `Error: Refusing to load cask oneill4789/voxkey/voxkey from
 VoxKey needs Accessibility permission to press Cmd+V for you: System Settings → Privacy & Security → Accessibility, turn on VoxKey. If it stops working after an update (likely only when moving from v0.1.x, which used a different signature), remove VoxKey from the list with "−" and add it again.
 
 **Nothing happens when I press the hotkey**
-Another app may own that shortcut; VoxKey shows a red banner in Settings if it couldn't register it. Pick a different one. Shortcuts need a modifier plus a key (or an F key alone); a modifier on its own, like Right Option or Fn, isn't supported.
+Another app may own that shortcut; VoxKey shows a red banner in Settings if it couldn't register it. Pick a different one. Shortcuts need a modifier plus a key, an F key alone, or a single modifier key on its own (like Right Command).
+
+**macOS: a single modifier hotkey (like Right Command) does nothing**
+Single modifier hotkeys use the same Accessibility permission as pasting: System Settings → Privacy & Security → Accessibility, turn on VoxKey. If VoxKey is already on but it still shows a red banner, remove it with "−" and add it again. It starts working within a few seconds, no restart needed. In toggle mode, tap the key on its own; if you press another key while holding it (as in Cmd+C), it's treated as a normal shortcut and ignored.
+
+**macOS: pressing F5 or F6 starts Apple Dictation (or Do Not Disturb) instead**
+On Mac keyboards the top row runs system features by default, so VoxKey never sees the F key. Either:
+- turn on **Use F1, F2, etc. keys as standard function keys** in System Settings → Keyboard → Keyboard Shortcuts → Function Keys (then hold fn for brightness, volume and so on), or
+- hold fn while pressing the F key, or
+- pick a different hotkey, such as Right Command on its own.
+If you use the fn / 🌐 key as your hotkey, set **Press 🌐 key to** to **Do Nothing** in System Settings → Keyboard, and change **Dictation → Shortcut** there so it isn't the fn key. Otherwise macOS reacts to the key as well.
+
+**Windows: the Start menu opens when I use the Windows key as the hotkey**
+Windows opens Start when its key is tapped on its own. Use Right Ctrl or Right Alt instead.
 
 **"Nothing heard"**
 The recording was silent or under a third of a second. Check the microphone picked under **This computer** and the input level in your system sound settings.
@@ -102,7 +116,7 @@ npm run dev      # run with hot reload
 npm run build    # build an installer for the current OS
 ```
 
-The UI is plain HTML/JS in `ui/`. The Rust side (`src-tauri/src/`) handles the hotkey (`lib.rs`), audio capture and WAV encoding (`audio.rs`), the OpenRouter calls (`openrouter.rs`), pasting (`paste.rs`) and settings (`settings.rs`).
+The UI is plain HTML/JS in `ui/`. The Rust side (`src-tauri/src/`) handles the hotkey (`lib.rs`, plus `modkey.rs` for single modifier keys), audio capture and WAV encoding (`audio.rs`), the OpenRouter calls (`openrouter.rs`), pasting (`paste.rs`) and settings (`settings.rs`).
 
 Releases: bump `version` in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`, then push `main` to the `release` branch (`git push origin main:release`). GitHub Actions builds the macOS (universal) and Windows installers, publishes release `v<version>` with stable download names, and uploads `latest.json` for the in-app updater. Pushing to `test-build` builds without publishing.
 

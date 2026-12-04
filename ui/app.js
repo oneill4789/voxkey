@@ -28,9 +28,23 @@ function banner(msg, kind = "error") {
   el.textContent = msg;
 }
 
+// Hotkeys that are a single modifier key, stored by KeyboardEvent.code.
+const SOLO_MODIFIERS = {
+  MetaLeft: ["Left ⌘ Command", "Left Win"],
+  MetaRight: ["Right ⌘ Command", "Right Win"],
+  ShiftLeft: ["Left ⇧ Shift", "Left Shift"],
+  ShiftRight: ["Right ⇧ Shift", "Right Shift"],
+  AltLeft: ["Left ⌥ Option", "Left Alt"],
+  AltRight: ["Right ⌥ Option", "Right Alt"],
+  ControlLeft: ["Left ⌃ Control", "Left Ctrl"],
+  ControlRight: ["Right ⌃ Control", "Right Ctrl"],
+  Fn: ["fn / 🌐", "Fn"],
+};
+
 function fmtHotkey(hk) {
   if (!hk) return "";
   const mac = platform === "macos";
+  if (SOLO_MODIFIERS[hk]) return SOLO_MODIFIERS[hk][mac ? 0 : 1];
   return hk.split("+").map((p) => {
     const k = p.toLowerCase();
     if (k === "cmdorctrl" || k === "commandorcontrol") return mac ? "⌘" : "Ctrl";
@@ -49,6 +63,7 @@ function fill(s) {
   for (const f of FIELDS.check) $(f).checked = !!s[f];
   $("hotkey").value = fmtHotkey(s.hotkey);
   $("hotkey").dataset.value = s.hotkey;
+  hotkeyHint(s.hotkey);
 }
 
 function collect() {
@@ -192,22 +207,49 @@ async function loadModels() {
 }
 
 // ---------- hotkey recorder ----------
-const MODIFIER_CODES = new Set(["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "OSLeft", "OSRight"]);
+const MODIFIER_CODES = new Set(["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "OSLeft", "OSRight", "Fn"]);
 
 function setupHotkeyInput() {
   const el = $("hotkey");
+  // A modifier pressed on its own. If it is released before any other key,
+  // it becomes the hotkey by itself (e.g. Right Command).
+  let soloMod = null;
+  const finish = (value) => {
+    el.dataset.value = value;
+    el.blur();
+    scheduleSave();
+    hotkeyHint(value);
+  };
   el.addEventListener("focus", () => {
+    soloMod = null;
     invoke("pause_hotkey", { paused: true });
     el.value = "Press keys...";
   });
   el.addEventListener("blur", () => {
+    soloMod = null;
     invoke("pause_hotkey", { paused: false });
     el.value = fmtHotkey(el.dataset.value);
+  });
+  el.addEventListener("keyup", (e) => {
+    e.preventDefault();
+    if (soloMod && e.code === soloMod) {
+      const code = soloMod.replace(/^OS/, "Meta");
+      soloMod = null;
+      if (platform !== "macos" && code === "Fn") return;
+      finish(code);
+    }
   });
   el.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (e.code === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { el.blur(); return; }
-    if (MODIFIER_CODES.has(e.code)) return;
+    if (MODIFIER_CODES.has(e.code)) {
+      // Only the first modifier, pressed alone, can be a solo hotkey.
+      const others = [e.metaKey, e.ctrlKey, e.altKey, e.shiftKey].filter(Boolean).length;
+      soloMod = !soloMod && others <= 1 && !e.repeat ? e.code : null;
+      if (soloMod) el.value = `${fmtHotkey(soloMod.replace(/^OS/, "Meta"))}... release to use it alone, or add a key`;
+      return;
+    }
+    soloMod = null;
     const mac = platform === "macos";
     const parts = [];
     // CmdOrCtrl maps to Cmd on Mac and Ctrl on Windows, so one synced
@@ -222,10 +264,30 @@ function setupHotkeyInput() {
       return;
     }
     parts.push(e.code);
-    el.dataset.value = parts.join("+");
-    el.blur();
-    scheduleSave();
+    finish(parts.join("+"));
   });
+}
+
+// Platform-specific advice for the chosen hotkey.
+function hotkeyHint(hk) {
+  const el = $("hotkey-warning");
+  if (!el) return;
+  let msg = "";
+  const mac = platform === "macos";
+  if (mac && /(^|\+)F\d+$/.test(hk || "")) {
+    msg = "On a Mac, top-row keys like F5 and F6 may run system features (such as Dictation) instead. If this hotkey does nothing, turn on \"Use F1, F2, etc. keys as standard function keys\" in System Settings > Keyboard > Keyboard Shortcuts > Function Keys, or pick another key.";
+  } else if (mac && hk === "Fn") {
+    msg = "Set System Settings > Keyboard > \"Press 🌐 key to\" to \"Do Nothing\", and make sure the Dictation shortcut isn't the fn key, so macOS doesn't also react to it.";
+  } else if (!mac && (hk === "MetaLeft" || hk === "MetaRight")) {
+    msg = "Tapping the Windows key on its own also opens the Start menu. Right Ctrl or Right Alt usually works better.";
+  } else if (SOLO_MODIFIERS[hk]) {
+    msg = $("mode").value === "hold"
+      ? "Hold it to talk. Using it in a normal shortcut (like Cmd+C) cancels the recording."
+      : "Tap it on its own to start and stop. Using it in a normal shortcut (like Cmd+C) does nothing.";
+    if (!mac) msg = msg.replace("Cmd+C", "Ctrl+C");
+  }
+  el.textContent = msg;
+  el.classList.toggle("hidden", !msg);
 }
 
 // ---------- history ----------
@@ -289,6 +351,7 @@ function setRecording(on) {
 window.addEventListener("DOMContentLoaded", async () => {
   await reload();
   setupHotkeyInput();
+  $("mode").addEventListener("change", () => hotkeyHint($("hotkey").dataset.value));
 
   for (const f of [...FIELDS.text, ...FIELDS.number, ...FIELDS.check]) {
     $(f).addEventListener(FIELDS.check.includes(f) || $(f).tagName === "SELECT" ? "change" : "input", scheduleSave);
