@@ -23,7 +23,15 @@ VoxKey is a lightweight alternative to paid dictation apps like Spokenly, Wispr 
 curl -fsSL https://raw.githubusercontent.com/oneill4789/voxkey/main/install.sh | bash
 ```
 
-Prefer Homebrew? `brew tap oneill4789/voxkey https://github.com/oneill4789/voxkey && brew install --cask voxkey`
+Prefer Homebrew?
+
+```sh
+brew tap oneill4789/voxkey https://github.com/oneill4789/voxkey
+brew trust oneill4789/voxkey
+brew install --cask voxkey
+```
+
+Recent versions of Homebrew only load casks from taps you've trusted, so the `brew trust` step is needed for any third-party tap like this one.
 
 Or download [VoxKey-macOS.dmg](https://github.com/oneill4789/voxkey/releases/latest/download/VoxKey-macOS.dmg) and drag it to Applications. Because the app isn't notarized by Apple, the first launch shows "Apple could not verify..."; click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
 
@@ -65,6 +73,9 @@ Click **Test** next to the key. Check the key at [openrouter.ai/settings/keys](h
 
 **macOS: "VoxKey.app Not Opened. Apple could not verify..."**
 The app isn't notarized by Apple. Click **Done**, then System Settings → Privacy & Security → **Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/VoxKey.app` once.
+
+**Homebrew: "Refusing to load cask oneill4789/voxkey/voxkey from untrusted tap oneill4789/voxkey"**
+The full message is: `Error: Refusing to load cask oneill4789/voxkey/voxkey from untrusted tap oneill4789/voxkey. Run brew trust --cask oneill4789/voxkey/voxkey or brew trust oneill4789/voxkey to trust it.` Newer Homebrew won't install from a third-party tap until you trust it. Run `brew trust oneill4789/voxkey` once, then `brew install --cask voxkey` again.
 
 **macOS: text is copied but not pasted**
 VoxKey needs Accessibility permission to press Cmd+V for you: System Settings → Privacy & Security → Accessibility, turn on VoxKey. If it stops working after an update (likely only when moving from v0.1.x, which used a different signature), remove VoxKey from the list with "−" and add it again.
