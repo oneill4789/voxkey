@@ -1,6 +1,6 @@
 [package]
 name = "voxkey"
-version = "0.2.1"
+version = "0.2.2"
 description = "Hotkey dictation via OpenRouter"
 edition = "2021"
 
