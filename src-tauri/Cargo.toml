@@ -1,6 +1,6 @@
 [package]
 name = "voxkey"
-version = "0.2.1"
+version = "0.2.2"
 description = "Hotkey dictation via OpenRouter"
 edition = "2021"
 
@@ -30,6 +30,9 @@ base64 = "0.22"
 dirs = "6"
 chrono = { version = "0.4", features = ["serde"] }
 parking_lot = "0.12"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 codegen-units = 1

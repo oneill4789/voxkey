@@ -1,4 +1,5 @@
 mod audio;
+mod modkey;
 mod openrouter;
 mod paste;
 mod settings;
@@ -8,7 +9,7 @@ use serde::Serialize;
 use serde_json::json;
 use settings::{HistoryItem, LocalConfig, Settings};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime};
 use tauri::image::Image;
@@ -315,18 +316,83 @@ fn apply_hotkey(app: &AppHandle) {
     if st.recording.lock().is_some() {
         let _ = gs.register(escape_shortcut());
     }
-    let err = match hotkey.parse::<Shortcut>() {
-        Ok(sc) => gs
-            .register(sc)
-            .err()
-            .map(|e| format!("Could not register hotkey {hotkey}: {e}. Another app may already use it.")),
-        Err(e) => Some(format!("Invalid hotkey {hotkey}: {e}")),
+    let err = if let Some(key) = modkey::ModKey::parse(&hotkey) {
+        // A lone modifier (e.g. Right Command) needs the low-level listener.
+        let res = modkey::set_target(Some(key)).err();
+        if res.is_some() {
+            retry_hotkey_later(app);
+        }
+        res
+    } else {
+        let _ = modkey::set_target(None);
+        match hotkey.parse::<Shortcut>() {
+            Ok(sc) => gs
+                .register(sc)
+                .err()
+                .map(|e| format!("Could not register hotkey {hotkey}: {e}. Another app may already use it.")),
+            Err(e) => Some(format!("Invalid hotkey {hotkey}: {e}")),
+        }
     };
+    let changed = *st.hotkey_error.lock() != err;
     if let Some(e) = &err {
         eprintln!("{e}");
-        let _ = app.emit("app-error", e.clone());
+        if changed {
+            let _ = app.emit("app-error", e.clone());
+        }
     }
     *st.hotkey_error.lock() = err;
+    if changed {
+        let _ = app.emit("settings-changed", ());
+    }
+}
+
+/// The modifier-key listener can fail until the user grants Accessibility
+/// permission on macOS. Keep trying quietly so it starts working as soon as
+/// they do, without a restart.
+fn retry_hotkey_later(app: &AppHandle) {
+    static RETRYING: AtomicBool = AtomicBool::new(false);
+    if RETRYING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(5));
+        RETRYING.store(false, Ordering::SeqCst);
+        if state(&app).hotkey_error.lock().is_some() {
+            apply_hotkey(&app);
+        }
+    });
+}
+
+/// Turn modifier-key listener events into recording commands.
+fn on_modkey(app: &AppHandle, ev: modkey::Event) {
+    use modkey::Event;
+    let st = state(app);
+    let hold = st.settings().mode == "hold";
+    match ev {
+        Event::Down if hold => st.send(Cmd::Start),
+        // The key was used as part of a normal shortcut (e.g. Cmd+C), so
+        // this was not meant as dictation.
+        Event::Interrupted if hold => st.send(Cmd::Cancel),
+        Event::Up { .. } if hold => st.send(Cmd::Stop),
+        // Toggle mode acts on a clean tap: press and release on its own.
+        Event::Up { clean: true } => {
+            let mut last = st.last_toggle.lock();
+            if last.map(|t| t.elapsed() < Duration::from_millis(250)).unwrap_or(false) {
+                return;
+            }
+            *last = Some(Instant::now());
+            st.send(Cmd::Toggle);
+        }
+        _ => {}
+    }
+}
+
+fn validate_hotkey(hotkey: &str) -> Result<(), String> {
+    if modkey::ModKey::parse(hotkey).is_some() {
+        return Ok(());
+    }
+    hotkey.parse::<Shortcut>().map(|_| ()).map_err(|e| format!("That hotkey is not valid: {e}"))
 }
 
 fn apply_autostart(app: &AppHandle) {
@@ -420,9 +486,7 @@ fn get_state(app: AppHandle) -> UiState {
 
 #[tauri::command]
 fn save_settings(app: AppHandle, settings: Settings) -> Result<UiState, String> {
-    if let Err(e) = settings.hotkey.parse::<Shortcut>() {
-        return Err(format!("That hotkey is not valid: {e}"));
-    }
+    validate_hotkey(&settings.hotkey)?;
     persist_settings(&app, &settings)?;
     *state(&app).settings.lock() = settings;
     settings_changed(&app);
@@ -536,6 +600,7 @@ fn pause_hotkey(app: AppHandle, paused: bool) {
     // current one must not fire.
     if paused {
         let _ = app.global_shortcut().unregister_all();
+        let _ = modkey::set_target(None);
     } else {
         apply_hotkey(&app);
     }
@@ -831,6 +896,8 @@ pub fn run() {
             if first_run {
                 let _ = persist_settings(&handle, &initial);
             }
+            let mk = handle.clone();
+            modkey::set_callback(move |ev| on_modkey(&mk, ev));
             build_tray(&handle)?;
             build_overlay(&handle)?;
             apply_hotkey(&handle);
