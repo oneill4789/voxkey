@@ -268,13 +268,38 @@ function setupHotkeyInput() {
   });
 }
 
+// Common system shortcuts that would fire alongside (or instead of) VoxKey.
+const SYSTEM_SHORTCUTS = {
+  macos: {
+    "CmdOrCtrl+Space": "Spotlight",
+    "CmdOrCtrl+Alt+Space": "Finder search",
+    "Control+Space": "switching input sources",
+    "Control+Alt+Space": "switching input sources",
+    "CmdOrCtrl+Tab": "the app switcher",
+    "CmdOrCtrl+Shift+KeyQ": "logging out",
+    "CmdOrCtrl+Shift+Digit3": "screenshots",
+    "CmdOrCtrl+Shift+Digit4": "screenshots",
+    "CmdOrCtrl+Shift+Digit5": "screenshots",
+  },
+  windows: {
+    "Super+KeyH": "Windows voice typing",
+    "Super+Space": "switching keyboard layouts",
+    "Alt+Tab": "the app switcher",
+    "Super+Shift+KeyS": "Snipping Tool",
+    "CmdOrCtrl+Shift+Escape": "Task Manager",
+  },
+};
+
 // Platform-specific advice for the chosen hotkey.
 function hotkeyHint(hk) {
   const el = $("hotkey-warning");
   if (!el) return;
   let msg = "";
   const mac = platform === "macos";
-  if (mac && /(^|\+)F\d+$/.test(hk || "")) {
+  const taken = (SYSTEM_SHORTCUTS[platform] || {})[hk];
+  if (taken) {
+    msg = `This is also the system shortcut for ${taken}, so both may react, or the system may take it first. Pick another key, or turn that shortcut off in your system keyboard settings.`;
+  } else if (mac && /(^|\+)F\d+$/.test(hk || "")) {
     msg = "On a Mac, top-row keys like F5 and F6 may run system features (such as Dictation) instead. If this hotkey does nothing, turn on \"Use F1, F2, etc. keys as standard function keys\" in System Settings > Keyboard > Keyboard Shortcuts > Function Keys, or pick another key.";
   } else if (mac && hk === "Fn") {
     msg = "Set System Settings > Keyboard > \"Press 🌐 key to\" to \"Do Nothing\", and make sure the Dictation shortcut isn't the fn key, so macOS doesn't also react to it.";

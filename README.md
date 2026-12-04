@@ -84,6 +84,9 @@ VoxKey needs Accessibility permission to press Cmd+V for you: System Settings �
 **Nothing happens when I press the hotkey**
 Another app may own that shortcut; VoxKey shows a red banner in Settings if it couldn't register it. Pick a different one. Shortcuts need a modifier plus a key, an F key alone, or a single modifier key on its own (like Right Command).
 
+**My hotkey also does something else**
+VoxKey listens without blocking the key, so if another app or a system shortcut uses the same key, both react. For example, Right Command alone is safe because macOS does nothing with it, but `Cmd+Space` also opens Spotlight. Settings warns about the common system shortcuts. Pick a key nothing else uses, or turn the other shortcut off. Key remappers like Karabiner-Elements change the key before VoxKey sees it, so record the hotkey after setting up your remaps.
+
 **macOS: a single modifier hotkey (like Right Command) does nothing**
 Single modifier hotkeys use the same Accessibility permission as pasting: System Settings → Privacy & Security → Accessibility, turn on VoxKey. If VoxKey is already on but it still shows a red banner, remove it with "−" and add it again. It starts working within a few seconds, no restart needed. In toggle mode, tap the key on its own; if you press another key while holding it (as in Cmd+C), it's treated as a normal shortcut and ignored.
 
