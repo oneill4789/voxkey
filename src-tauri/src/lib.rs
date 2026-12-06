@@ -2,6 +2,7 @@ mod audio;
 mod modkey;
 mod openrouter;
 mod paste;
+mod permissions;
 mod settings;
 
 use parking_lot::Mutex;

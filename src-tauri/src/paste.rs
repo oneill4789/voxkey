@@ -15,11 +15,15 @@ pub fn get_clipboard() -> Option<String> {
 /// Send Cmd+V (macOS) or Ctrl+V (Windows/Linux) to the focused app.
 /// On macOS this must run on the main thread.
 pub fn send_paste() -> Result<(), String> {
-    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| {
+    // Check ourselves so the macOS permission dialog shows at most once per
+    // launch, not on every dictation. Enigo would prompt on every call.
+    if !crate::permissions::check_and_prompt_once() {
+        return Err(crate::permissions::missing_message("paste"));
+    }
+    let settings = Settings { open_prompt_to_get_permissions: false, ..Settings::default() };
+    let mut enigo = Enigo::new(&settings).map_err(|e| {
         if cfg!(target_os = "macos") {
-            format!(
-                "VoxKey needs Accessibility permission to paste. Turn it on in System Settings > Privacy & Security > Accessibility, then try again. ({e})"
-            )
+            crate::permissions::missing_message("paste") + &format!(" ({e})")
         } else {
             format!("Could not simulate paste: {e}")
         }
