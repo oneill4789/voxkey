@@ -79,7 +79,31 @@ The app isn't notarized by Apple. Click **Done**, then System Settings → Priva
 The full message is: `Error: Refusing to load cask oneill4789/voxkey/voxkey from untrusted tap oneill4789/voxkey. Run brew trust --cask oneill4789/voxkey/voxkey or brew trust oneill4789/voxkey to trust it.` Newer Homebrew won't install from a third-party tap until you trust it. Run `brew trust oneill4789/voxkey` once, then `brew install --cask voxkey` again.
 
 **macOS: text is copied but not pasted**
-VoxKey needs Accessibility permission to press Cmd+V for you: System Settings → Privacy & Security → Accessibility, turn on VoxKey. If it stops working after an update (likely only when moving from v0.1.x, which used a different signature), remove VoxKey from the list with "−" and add it again.
+VoxKey needs Accessibility permission to press Cmd+V for you: System Settings → Privacy & Security → Accessibility, turn on VoxKey. On macOS 27 this list is called **Device Control and Data Access**. If it stops working after an update (likely only when moving from v0.1.x, which used a different signature), remove VoxKey from the list with "−" and add it again.
+
+**macOS: "VoxKey.app would like to control this Mac and access your data" keeps appearing, but VoxKey is already turned on**
+The switch in System Settings belongs to one specific copy and signature of VoxKey. If macOS keeps asking, the copy that is running is not the one that was approved. Common causes:
+- **Another copy of VoxKey.app** (in Downloads, `~/Applications`, a mounted DMG, or a local `npm run build` in `src-tauri/target`) was the one you approved, or is the one running. VoxKey's error banner shows the path of the running copy.
+- **App Translocation**: an app opened straight from Downloads or a DMG with the quarantine flag runs from a temporary read-only path, and its permission never sticks. Move it to Applications and run `xattr -dr com.apple.quarantine /Applications/VoxKey.app`.
+- **A different signature**: release builds are signed with the "VoxKey Self-Signed" certificate. A local build is signed ad hoc, so each rebuild looks like a new app to macOS.
+
+To check, run this in Terminal and look for more than one path, a path other than `/Applications/VoxKey.app`, or a signature that isn't `VoxKey Self-Signed`:
+
+```sh
+sw_vers -productVersion
+mdfind "kMDItemCFBundleIdentifier == 'com.oneill4789.voxkey'"
+ps -axo command | grep -i '[v]oxkey.app'
+codesign -dv /Applications/VoxKey.app 2>&1 | grep -E 'Authority|Signature|Identifier'
+```
+
+To fix: quit VoxKey, delete every extra copy, then reset its permission and approve it again:
+
+```sh
+tccutil reset Accessibility com.oneill4789.voxkey
+open /Applications/VoxKey.app
+```
+
+When macOS asks, click **Open System Settings** and turn VoxKey on (if it isn't listed, add `/Applications/VoxKey.app` with "+"). Since v0.2.3 VoxKey shows this dialog at most once per launch; before that it asked on every dictation.
 
 **Nothing happens when I press the hotkey**
 Another app may own that shortcut; VoxKey shows a red banner in Settings if it couldn't register it. Pick a different one. Shortcuts need a modifier plus a key, an F key alone, or a single modifier key on its own (like Right Command).
@@ -88,7 +112,7 @@ Another app may own that shortcut; VoxKey shows a red banner in Settings if it c
 VoxKey listens without blocking the key, so if another app or a system shortcut uses the same key, both react. For example, Right Command alone is safe because macOS does nothing with it, but `Cmd+Space` also opens Spotlight. Settings warns about the common system shortcuts. Pick a key nothing else uses, or turn the other shortcut off. Key remappers like Karabiner-Elements change the key before VoxKey sees it, so record the hotkey after setting up your remaps.
 
 **macOS: a single modifier hotkey (like Right Command) does nothing**
-Single modifier hotkeys use the same Accessibility permission as pasting: System Settings → Privacy & Security → Accessibility, turn on VoxKey. If VoxKey is already on but it still shows a red banner, remove it with "−" and add it again. It starts working within a few seconds, no restart needed. In toggle mode, tap the key on its own; if you press another key while holding it (as in Cmd+C), it's treated as a normal shortcut and ignored.
+Single modifier hotkeys use the same Accessibility permission as pasting: System Settings → Privacy & Security → Accessibility (Device Control and Data Access on macOS 27), turn on VoxKey. If VoxKey is already on but it still shows a red banner, remove it with "−" and add it again. It starts working within a few seconds, no restart needed. In toggle mode, tap the key on its own; if you press another key while holding it (as in Cmd+C), it's treated as a normal shortcut and ignored.
 
 **macOS: pressing F5 or F6 starts Apple Dictation (or Do Not Disturb) instead**
 On Mac keyboards the top row runs system features by default, so VoxKey never sees the F key. Either:

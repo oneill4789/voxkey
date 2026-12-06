@@ -254,6 +254,14 @@ mod platform {
         std::thread::Builder::new()
             .name("voxkey-modkey".into())
             .spawn(move || unsafe {
+                // Check first: creating the tap without permission can make
+                // macOS show its dialog, and we retry every few seconds.
+                if !crate::permissions::check_and_prompt_once() {
+                    let _ = tx.send(Err(crate::permissions::missing_message(
+                        "use a single modifier key as the hotkey",
+                    )));
+                    return;
+                }
                 let mask = (1u64 << KEY_DOWN)
                     | (1u64 << FLAGS_CHANGED)
                     | (1u64 << LEFT_MOUSE_DOWN)
@@ -268,10 +276,9 @@ mod platform {
                     std::ptr::null_mut(),
                 );
                 if tap.is_null() {
-                    let _ = tx.send(Err(
-                        "To use a single modifier key as the hotkey, VoxKey needs Accessibility permission. Turn it on in System Settings > Privacy & Security > Accessibility (if VoxKey is already listed, remove it and add it again), then reopen VoxKey."
-                            .into(),
-                    ));
+                    let _ = tx.send(Err(crate::permissions::missing_message(
+                        "use a single modifier key as the hotkey",
+                    )));
                     return;
                 }
                 TAP = tap;
