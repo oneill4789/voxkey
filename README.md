@@ -87,13 +87,15 @@ The switch in System Settings belongs to one specific copy and signature of VoxK
 - **App Translocation**: an app opened straight from Downloads or a DMG with the quarantine flag runs from a temporary read-only path, and its permission never sticks. Move it to Applications and run `xattr -dr com.apple.quarantine /Applications/VoxKey.app`.
 - **A different signature**: release builds are signed with the "VoxKey Self-Signed" certificate. A local build is signed ad hoc, so each rebuild looks like a new app to macOS.
 
-To check, run this in Terminal and look for more than one path, a path other than `/Applications/VoxKey.app`, or a signature that isn't `VoxKey Self-Signed`:
+To check, run this in Terminal and look for more than one path, a path other than `/Applications/VoxKey.app`, a signature without `Authority=VoxKey Self-Signed`, or TCC log lines about a code requirement mismatch:
 
 ```sh
 sw_vers -productVersion
 mdfind "kMDItemCFBundleIdentifier == 'com.oneill4789.voxkey'"
 ps -axo command | grep -i '[v]oxkey.app'
-codesign -dv /Applications/VoxKey.app 2>&1 | grep -E 'Authority|Signature|Identifier'
+codesign -dvv /Applications/VoxKey.app 2>&1 | grep -E 'Authority|Signature|Identifier'
+codesign -d -r- /Applications/VoxKey.app
+log show --last 10m --style compact --predicate 'subsystem == "com.apple.TCC"' | grep -i voxkey | tail -20
 ```
 
 To fix: quit VoxKey, delete every extra copy, then reset its permission and approve it again:
